@@ -1,0 +1,33 @@
+name: Verify Erdős 349 after the Geneson update
+on:
+  push:
+    branches: [test/erdos349-geneson-dec14]
+permissions:
+  contents: read
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bf0334d0701ccedcfaccefcae8e1d5d22fc742dd
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify source
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = 126bc71dc5c29f6a204df7aac29a91a4753c7b8d
+          test "$(git diff --name-only HEAD^2 HEAD)" = FormalConjectures/ErdosProblems/349.lean
+          git diff --check HEAD^2 HEAD
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build problem 349 and audit the repeated-value witness
+        run: |
+          lake exe cache get
+          lake --wfail build 'FormalConjectures.ErdosProblems.«349»'
+          echo 'import FormalConjectures.ErdosProblems.«349»' >/tmp/Audit.lean
+          echo '#print axioms Erdos349.isGoodPairIndexed_one_one' >>/tmp/Audit.lean
+          lake env lean /tmp/Audit.lean | tee /tmp/witness
+          grep -q 'isGoodPairIndexed_one_one' /tmp/witness
+          ! grep -q 'sorryAx' /tmp/witness
+          git diff --exit-code
